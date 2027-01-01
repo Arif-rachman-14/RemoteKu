@@ -270,8 +270,10 @@ def main():
     if sys.argv[1:] == ["uninstall"]:
         uninstall(); return
     if not cf.exists():
-        print("\n=== RemoteKu: pengaturan awal ==="); tailscale(); clipboard(); password(); ask_settings()
-        if input("Jalankan di latar belakang? (y/n) [y]: ").lower() != "n": service(True)
+        print("\n=== RemoteKu: pengaturan awal ==="); tailscale(); clipboard()
+        if not (DATA / "kode.txt").exists(): password()
+        ask_settings()
+        if not UNIT.exists() and input("Jalankan di latar belakang? (y/n) [y]: ").lower() != "n": service(True)
     firewall()
     if LINUX and UNIT.exists() and sh("systemctl", "--user", "is-active", "--quiet", "remoteku"):
         print("Server latar belakang mati, menyalakan lagi...")
