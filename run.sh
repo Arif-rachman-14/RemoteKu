@@ -19,4 +19,4 @@ if [ ! -f venv/ok3 ]; then
   case "$(uname)" in Darwin) venv/bin/pip install pynput ;; *) venv/bin/pip install python-xlib ;; esac || exit 1
   touch venv/ok3
 fi
-exec venv/bin/python app/manage.py
+exec venv/bin/python app/manage.py "$@"
