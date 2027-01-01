@@ -1,0 +1,13 @@
+venv/
+__pycache__/
+kode.txt
+config.json
+port.txt
+fw.txt
+log.txt
+backup.json
+*.pem
+Transfer/
+PsExec*
+tailscale-install.sh
+data/

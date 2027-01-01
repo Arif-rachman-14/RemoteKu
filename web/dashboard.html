@@ -1,0 +1,60 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>RemoteKu Dashboard</title>
+<link rel="stylesheet" href="/vendor/xterm.css">
+<script src="/vendor/xterm.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#0a0e17;--s:#111726;--ln:#28324a;--tx:#edf1fa;--mu:#8b96b0;--hi:#5b8cff;--ok:#34d399;--warn:#fbbf24;--bad:#fb7185;--e:cubic-bezier(.16,1,.3,1)}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:radial-gradient(900px 500px at 15% -10%,#1b2950,transparent 70%),var(--bg);color:var(--tx);font:14px/1.5 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+input,button,.btn{font:inherit;color:inherit;border:1px solid var(--ln);border-radius:10px;padding:11px 15px;background:var(--bg)}
+button,.btn{cursor:pointer;text-decoration:none;transition:transform .25s var(--e),border-color .25s,box-shadow .25s}
+button:hover,.btn:hover{border-color:var(--hi);transform:translateY(-1px)}button:active{transform:scale(.97)}
+.primary{background:var(--hi);border-color:var(--hi);color:#07102a;font-weight:600}.primary:hover{box-shadow:0 8px 24px #5b8cff55}
+:focus-visible{outline:2px solid var(--hi);outline-offset:2px}
+h1{margin:0;font-size:30px;letter-spacing:-.025em}h2{margin:0;font-size:16px}p{margin:0;color:var(--mu)}
+form{width:min(380px,calc(100% - 32px));margin:0 auto;position:relative;top:18vh;display:grid;gap:14px;padding:32px;background:var(--s);border:1px solid var(--ln);border-radius:20px;box-shadow:0 40px 90px #0009;animation:rise .7s var(--e)}
+#m{min-height:21px;color:var(--bad)}
+main{max-width:1040px;margin:auto;padding:28px 20px;animation:rise .6s var(--e)}
+header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel{margin-top:16px;background:var(--s);border:1px solid var(--ln);border-radius:16px;overflow:hidden}
+.meters{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1px;background:var(--ln)}
+.meter{background:var(--s);padding:18px 20px;--c:var(--ok)}
+.meter b{font-size:34px;font-weight:600;font-variant-numeric:tabular-nums;transition:color .4s}
+.meter svg{display:block;width:100%;height:64px}
+.meter path{fill:none;stroke:var(--c);stroke-width:2;vector-effect:non-scaling-stroke;transition:d .6s var(--e),stroke .4s}
+.bar{padding:12px 20px;border-bottom:1px solid var(--ln)}
+#t{height:52vh;padding:10px;background:#000}
+#live::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--ok);animation:beat 2s infinite}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}}
+@keyframes beat{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){*,*::before{animation:none!important;transition:none!important}}
+</style>
+<form><div><h1>RemoteKu</h1><p>Masuk untuk memantau komputer ini</p></div>
+<input type="password" id="p" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
+<button class="primary">Masuk</button><div id="m" role="alert"></div></form>
+<main hidden>
+<header><div><h1 id="h"></h1><p><span id="live">Terhubung</span>, <span id="os"></span>, menyala <span id="up"></span></p></div><a class="btn primary" href="/desktop">Buka remote desktop</a></header>
+<section class="panel meters"></section>
+<section class="panel" id="term" hidden><div class="bar"><h2>Terminal</h2><button id="clear">Bersihkan layar</button></div><div id="t"></div></section>
+</main>
+<script>
+const $=s=>document.querySelector(s),hist=[[],[],[]];let ws,term;
+$('.meters').innerHTML=['CPU','RAM','Disk'].map(n=>`<div class="meter"><p>${n}</p><b>0%</b><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path/></svg></div>`).join('');
+const size=()=>{if(!term)return;const c=Math.max(40,Math.floor(($('#t').clientWidth-20)/9)),r=Math.floor(($('#t').clientHeight-20)/18);term.resize(c,r);ws.send(JSON.stringify({size:[r,c]}))};
+addEventListener('resize',size);
+$('#clear').onclick=()=>{term?.clear();term?.focus()};
+function meter(v,i){const m=$('.meters').children[i],h=hist[i];h.push(v);if(h.length>30)h.shift();
+ m.style.setProperty('--c',v>90?'var(--bad)':v>70?'var(--warn)':'var(--ok)');m.querySelector('b').textContent=v+'%';
+ const pts=Array(30-h.length).fill(h[0]).concat(h);
+ const d=pts.map((y,x)=>(x?'L':'M')+(x*100/29).toFixed(1)+' '+(38-y*.36).toFixed(1)).join(''),path=m.querySelector('path');
+ path.setAttribute('d',d);path.style.d=`path("${d}")`} // style.d: transisi halus di browser yang mendukung
+$('form').onsubmit=e=>{e.preventDefault();$('#m').textContent='';ws=new WebSocket(location.origin.replace('http','ws')+'/dash');ws.binaryType='arraybuffer';
+ ws.onopen=()=>ws.send(JSON.stringify({code:$('#p').value}));
+ ws.onmessage=e=>{if(typeof e.data!='string')return term?.write(new Uint8Array(e.data));
+  const d=JSON.parse(e.data);$('form').hidden=true;$('main').hidden=false;$('#h').textContent=d.host;$('#os').textContent=d.os;
+  $('#up').textContent=Math.floor(d.up/3600)+' jam '+Math.floor(d.up%3600/60)+' menit';
+  [d.cpu,d.ram,d.disk].forEach(meter);
+  if(d.term&&!term){$('#term').hidden=false;if(!window.Terminal){$('#t').textContent='Gagal memuat terminal. Mulai ulang server (menu 3), lalu muat ulang halaman.';return}
+   term=new Terminal();term.open($('#t'));term.onData(x=>ws.send(JSON.stringify({in:x})));size()}};
+ ws.onclose=ev=>{term?.dispose();term=null;$('#t').textContent='';hist.forEach(h=>h.length=0);$('main').hidden=true;$('form').hidden=false;
+  $('#m').textContent=ev.code==4001?'Password salah.':ev.code==4002?'Diblokir 15 menit.':'Koneksi terputus. Coba masuk lagi.'}};
+</script></html>
