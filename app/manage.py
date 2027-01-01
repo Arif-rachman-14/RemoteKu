@@ -1,4 +1,4 @@
-import getpass, json, os, subprocess, sys
+import getpass, json, os, subprocess, sys, time
 from pathlib import Path
 D = Path(__file__).resolve().parent.parent
 APP, DATA = D / "app", D / "data"
@@ -266,15 +266,36 @@ def menu():
 def active_unit_user():
     return subprocess.run(["systemctl", "--user", "is-active", "--quiet", "remoteku"], capture_output=True).returncode == 0
 
+def quick_start():
+    """Sudah di-setup: langsung jalankan. True jika tidak perlu menu."""
+    if LINUX and UNIT.exists():
+        sh("systemctl", "--user", "restart", "remoteku")
+        time.sleep(3)
+        if not active_unit_user():
+            print("Layanan gagal jalan. Cek: journalctl --user -u remoteku")
+            return False
+        print(f"RemoteKu jalan di latar belakang, port {active()}. IP komputer ini:")
+        sh("hostname", "-I")
+    elif sys.platform == "darwin" and (Path.home() / "Library/LaunchAgents/id.remoteku.plist").exists():
+        print(f"RemoteKu sudah terpasang di latar belakang, port {active()}.")
+    else:
+        try: sh(str(PY), str(APP / "server.py"))
+        except KeyboardInterrupt: pass
+    print("Pengaturan: sh run.sh menu")
+    return True
+
 def main():
     if sys.argv[1:] == ["uninstall"]:
         uninstall(); return
-    if not cf.exists():
+    first = not cf.exists()
+    if first:
         print("\n=== RemoteKu: pengaturan awal ==="); tailscale(); clipboard()
         if not (DATA / "kode.txt").exists(): password()
         ask_settings()
         if not UNIT.exists() and input("Jalankan di latar belakang? (y/n) [y]: ").lower() != "n": service(True)
+    if not (DATA / "kode.txt").exists(): password()
     firewall()
+    if os.name != "nt" and not first and sys.argv[1:] != ["menu"] and quick_start(): return
     if LINUX and UNIT.exists() and sh("systemctl", "--user", "is-active", "--quiet", "remoteku"):
         print("Server latar belakang mati, menyalakan lagi...")
         sh("systemctl", "--user", "restart", "remoteku")
