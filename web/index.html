@@ -92,7 +92,6 @@ canvas.live{border-radius:4px;box-shadow:0 20px 60px #0008}
 <button data-p="keys">Pintasan</button><button data-p="type">Ketik</button>
 <button id="zoom">Ukuran asli</button><button id="shot">Tangkap layar</button>
 <button id="full">Layar penuh</button><button id="hide">Sembunyikan</button>
-<button onclick="location.href='/'">Dashboard</button><button id="toterm" onclick="location.href='/#term'" hidden>Terminal</button>
 <button id="bye" style="color:var(--bad)">Putuskan</button>
 </header>
 <button id="peek" hidden aria-label="Tampilkan toolbar">▾</button>
@@ -108,8 +107,6 @@ canvas.live{border-radius:4px;box-shadow:0 20px 60px #0008}
 const $=s=>document.querySelector(s),$$=s=>document.querySelectorAll(s);
 const cv=$('canvas'),cx=cv.getContext('2d'),view=$('#view');
 let ws,code='',live=false,tries=0,timer,toastT,frames=0,bytes=0;
-const saved=()=>{try{return sessionStorage.getItem('rk')||''}catch{return''}};
-const store=v=>{try{v?sessionStorage.setItem('rk',v):sessionStorage.removeItem('rk')}catch{}};
 const send=o=>ws&&ws.readyState==1&&ws.send(JSON.stringify(o));
 const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2200)};
 const cfg=()=>{const[q,w]=$('#q .on').dataset.v.split(',');send({t:'cfg',mon:+($('#mon .on')?.dataset.v||1),q:+q,w:+w,fps:+($('#fps .on')?.dataset.v||30)})};
@@ -121,17 +118,16 @@ for(const id of['q','fps']){let v;try{v=localStorage.getItem(id)}catch{}
  $('#'+id).addEventListener('click',()=>{try{localStorage.setItem(id,$(`#${id} .on`).dataset.v)}catch{}})}
 function connect(){
  const s=ws=new WebSocket(location.origin.replace('http','ws')+'/ws');s.binaryType='blob';
- s.onopen=()=>{send(code?{code}:{session:saved()});cfg()};
+ s.onopen=()=>{send({code});cfg()};
  s.onmessage=async e=>{
   if(s!==ws)return;
   if(!live){live=true;tries=0;$('#login').hidden=true;$('#app').hidden=false;$('#over').hidden=true;cv.classList.add('live');cv.focus();toast('Terhubung')}
-  if(typeof e.data=='string'){const j=JSON.parse(e.data);if(j.session){store(j.session);code='';$('#code').value='';$('#toterm').hidden=!j.term;return}if(j.token){window.token=j.token;return}if(j.pong){rtt=Math.round(performance.now()-j.pong);return}const n=j.monitors,old=+($('#mon .on')?.dataset.v||1),sel=old>n?1:old;
+  if(typeof e.data=='string'){const j=JSON.parse(e.data);if(j.token){window.token=j.token;return}if(j.pong){rtt=Math.round(performance.now()-j.pong);return}const n=j.monitors,old=+($('#mon .on')?.dataset.v||1),sel=old>n?1:old;
    $('#mon').innerHTML=Array.from({length:n},(_,i)=>`<button data-v="${i+1}" class="${i+1==sel?'on':''}">Layar ${i+1}</button>`).join('');return}
   bytes+=e.data.size;
   const bmp=createImageBitmap(e.data);chain=chain.then(async()=>{try{const b=await bmp;if(cv.width!=b.width||cv.height!=b.height){cv.width=b.width;cv.height=b.height}cx.drawImage(b,0,0);b.close();frames++}catch{}finally{send({t:'ack'})}})};
  s.onclose=e=>{
   if(s!==ws)return;
-  if(e.code==4003){store('');return end('Sesi berakhir. Masukkan password lagi.')}
   if(e.code==4001)return end('Password salah.');
   if(e.code==4002)return end('Terlalu banyak percobaan. Coba lagi dalam 15 menit.');
   if(!live)return end('Tidak bisa terhubung. Pastikan server menyala.');
@@ -145,7 +141,7 @@ function end(m){
 }
 $('form').onsubmit=e=>{e.preventDefault();code=$('#code').value.trim();$('#msg').textContent='';$('#go').classList.add('busy');$('#go').disabled=true;connect()};
 $('#eye').onclick=e=>{const i=$('#code'),show=i.type=='password';i.type=show?'text':'password';e.target.textContent=show?'Tutup':'Lihat'};
-$('#bye').onclick=$('#cancel').onclick=()=>{send({t:'release'});send({t:'logout'});store('');$('#code').value=code='';end('')};
+$('#bye').onclick=$('#cancel').onclick=()=>{send({t:'release'});$('#code').value=code='';end('')};
 setInterval(()=>{if(live)$('#info').textContent=`${cv.width}×${cv.height}, ${frames} fps, ${(bytes/1024).toFixed(0)} KB/s`;const target=+$('#fps .on').dataset.v;
  $('#hud').textContent=`${frames}/${target} fps | ${rtt} ms | ${(bytes/1024).toFixed(0)} KB/s | ${cv.width}×${cv.height}`;
  $('#hud').style.color=rtt>200?'var(--bad)':rtt>80?'var(--warn)':'var(--ok)';
@@ -198,7 +194,6 @@ async function check(){
  if(live&&prev&&prev!=s)toast(label[s][0]);
  prev=s;setTimeout(check,5000)}
 check();
-if(saved())connect();
 const icon={'[data-p=keys]':'M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M8 14h8','[data-p=type]':'M5 6h14M12 6v13',
 '#zoom':'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20 20l-4-4','#shot':'M4 8h4l2-3h4l2 3h4v11H4zM12 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
 '#full':'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5','#hide':'M6 14l6-6 6 6','#bye':'M12 3v9M7 6a8 8 0 1 0 10 0'};
@@ -240,4 +235,36 @@ cv.onkeydown=cv.onkeyup=e=>{const mod=e.ctrlKey||e.metaKey;
 view.ondragover=e=>e.preventDefault();view.ondrop=async e=>{e.preventDefault();for(const f of e.dataTransfer.files)await upload(f)};
 $('#pick').onchange=async e=>{for(const f of [...e.target.files])await upload(f);e.target.value=''};
 for(const[label,fn]of[['Kirim file',()=>$('#pick').click()],['Ambil dari PC',()=>grabClip(true)]]){const b=document.createElement('button');b.textContent=label;b.onclick=fn;$('#bye').before(b)}
+</script>
+<style>#fm{position:fixed;inset:0;margin:auto;z-index:7;width:min(640px,calc(100% - 20px));height:min(80dvh,700px);display:flex;flex-direction:column;gap:8px;padding:12px;background:var(--s1);border:1px solid var(--ln);border-radius:16px;box-shadow:0 30px 80px #000c}
+#fm .row{align-items:center}#fpath{flex:1;min-width:0;color:var(--mu);overflow-wrap:anywhere}#flist{flex:1;overflow:auto;display:grid;align-content:start;gap:2px}
+#flist button{justify-content:space-between;text-align:left;white-space:normal;overflow-wrap:anywhere}#flist small{color:var(--mu);white-space:nowrap}</style>
+<section id="fm" role="dialog" aria-label="File di PC" hidden>
+<div class="row"><button id="fup">Naik</button><span id="fpath"></span><button id="fclose">Tutup</button></div>
+<input id="ffind" placeholder="Cari di folder ini" aria-label="Cari di folder ini" autocomplete="off">
+<div id="flist"></div></section>
+<script>
+let dirData={items:[],parent:null},dirReq=0;
+const fmtSize=n=>{const u=['B','KB','MB','GB','TB'];let i=0;while(n>=1024&&i<4){n/=1024;i++}return`${n.toFixed(i?1:0)} ${u[i]}`};
+const note=m=>{const d=document.createElement('p');d.textContent=m;$('#flist').replaceChildren(d)};
+function draw(){
+ const q=$('#ffind').value.toLowerCase(),all=dirData.items.filter(f=>f.name.toLowerCase().includes(q));
+ if(!all.length)return note(q?'Tidak ditemukan':'Folder kosong');
+ $('#flist').replaceChildren(...all.slice(0,1000).map(f=>{const b=document.createElement('button'),n=document.createElement('span'),s=document.createElement('small');
+  n.textContent=(f.dir?'📁 ':'📄 ')+f.name;s.textContent=f.dir?'Buka':fmtSize(f.size)+' · Unduh';b.append(n,s);b.onclick=()=>f.dir?browse(f.path):save(f);return b}));
+ if(all.length>1000){const p=document.createElement('p');p.textContent=`1000 dari ${all.length} ditampilkan, pakai pencarian`;$('#flist').append(p)}}
+async function browse(path){
+ const id=++dirReq;note('Memuat…');
+ try{const r=await api('GET','/ls?path='+encodeURIComponent(path));if(id!=dirReq)return;
+  dirData=r;$('#ffind').value='';$('#fpath').textContent=r.path||'Lokasi';$('#fup').disabled=r.parent===null;draw()}
+ catch(e){if(id==dirReq)note('Gagal: '+e.message)}}
+async function save(f){
+ try{const r=await api('POST','/link',JSON.stringify({path:f.path})),a=document.createElement('a');
+  a.href=r.url;a.download=f.name;document.body.append(a);a.click();a.remove();toast('Mengunduh '+f.name)}
+ catch(e){toast('Gagal: '+e.message)}}
+$('#fup').onclick=()=>browse(dirData.parent??'');
+$('#ffind').oninput=draw;
+$('#fclose').onclick=()=>{$('#fm').hidden=true;cv.focus()};
+{const b=document.createElement('button');b.textContent='File PC';b.onclick=()=>{$('#fm').hidden=false;browse(dirData.path||'')};$('#bye').before(b)}
+{const old=end;end=m=>{$('#fm').hidden=true;dirData={items:[],parent:null};old(m)}}
 </script></html>
