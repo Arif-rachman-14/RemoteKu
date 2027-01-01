@@ -32,7 +32,7 @@ header,.bar{display:flex;align-items:center;justify-content:space-between;gap:12
 <input type="password" id="p" placeholder="Password" aria-label="Password" autocomplete="current-password" required>
 <button class="primary">Masuk</button><div id="m" role="alert"></div></form>
 <main hidden>
-<header><div><h1 id="h"></h1><p><span id="live">Terhubung</span>, <span id="os"></span>, menyala <span id="up"></span></p></div><a class="btn primary" href="/desktop">Buka remote desktop</a></header>
+<header><div><h1 id="h"></h1><p><span id="live">Terhubung</span>, <span id="os"></span>, menyala <span id="up"></span></p></div><div class="bar" style="padding:0;border:0"><button id="goterm" hidden>Masuk ke terminal</button><a class="btn primary" href="/desktop">Buka remote desktop</a><button id="out">Keluar</button></div></header>
 <section class="panel meters"></section>
 <section class="panel" id="term" hidden><div class="bar"><h2>Terminal</h2><button id="clear">Bersihkan layar</button></div><div id="t"></div></section>
 </main>
@@ -47,14 +47,23 @@ function meter(v,i){const m=$('.meters').children[i],h=hist[i];h.push(v);if(h.le
  const pts=Array(30-h.length).fill(h[0]).concat(h);
  const d=pts.map((y,x)=>(x?'L':'M')+(x*100/29).toFixed(1)+' '+(38-y*.36).toFixed(1)).join(''),path=m.querySelector('path');
  path.setAttribute('d',d);path.style.d=`path("${d}")`} // style.d: transisi halus di browser yang mendukung
-$('form').onsubmit=e=>{e.preventDefault();$('#m').textContent='';ws=new WebSocket(location.origin.replace('http','ws')+'/dash');ws.binaryType='arraybuffer';
- ws.onopen=()=>ws.send(JSON.stringify({code:$('#p').value}));
+const saved=()=>{try{return sessionStorage.getItem('rk')||''}catch{return''}};
+const store=v=>{try{v?sessionStorage.setItem('rk',v):sessionStorage.removeItem('rk')}catch{}};
+const toTerm=()=>{$('#term').scrollIntoView({behavior:'smooth'});term?.focus()};
+$('#goterm').onclick=toTerm;
+$('#out').onclick=()=>{store('');ws.send(JSON.stringify({logout:true}))};
+function connect(login){$('#m').textContent='';ws=new WebSocket(location.origin.replace('http','ws')+'/dash');ws.binaryType='arraybuffer';
+ ws.onopen=()=>ws.send(JSON.stringify(login));
  ws.onmessage=e=>{if(typeof e.data!='string')return term?.write(new Uint8Array(e.data));
-  const d=JSON.parse(e.data);$('form').hidden=true;$('main').hidden=false;$('#h').textContent=d.host;$('#os').textContent=d.os;
+  const d=JSON.parse(e.data);if(d.session){store(d.session);$('#p').value='';return}
+  $('form').hidden=true;$('main').hidden=false;$('#h').textContent=d.host;$('#os').textContent=d.os;
   $('#up').textContent=Math.floor(d.up/3600)+' jam '+Math.floor(d.up%3600/60)+' menit';
   [d.cpu,d.ram,d.disk].forEach(meter);
-  if(d.term&&!term){$('#term').hidden=false;if(!window.Terminal){$('#t').textContent='Gagal memuat terminal. Mulai ulang server (menu 3), lalu muat ulang halaman.';return}
-   term=new Terminal();term.open($('#t'));term.onData(x=>ws.send(JSON.stringify({in:x})));size()}};
+  if(d.term&&!term){$('#term').hidden=false;$('#goterm').hidden=false;if(!window.Terminal){$('#t').textContent='Gagal memuat terminal. Mulai ulang server (menu 3), lalu muat ulang halaman.';return}
+   term=new Terminal();term.open($('#t'));term.onData(x=>ws.send(JSON.stringify({in:x})));size();if(location.hash=='#term')toTerm()}};
  ws.onclose=ev=>{term?.dispose();term=null;$('#t').textContent='';hist.forEach(h=>h.length=0);$('main').hidden=true;$('form').hidden=false;
-  $('#m').textContent=ev.code==4001?'Password salah.':ev.code==4002?'Diblokir 15 menit.':'Koneksi terputus. Coba masuk lagi.'}};
+  if(ev.code==4003)store('');
+  $('#m').textContent=ev.code==4001?'Password salah.':ev.code==4002?'Diblokir 15 menit.':ev.code==4003?'Sesi berakhir. Masukkan password lagi.':saved()?'Koneksi terputus. Muat ulang halaman.':''}}
+$('form').onsubmit=e=>{e.preventDefault();connect({code:$('#p').value})};
+if(saved())connect({session:saved()});
 </script></html>
