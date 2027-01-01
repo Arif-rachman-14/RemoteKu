@@ -33,6 +33,8 @@ CODE = load_code()
 NETS = [ipaddress.ip_network(n) for n in
         ("127.0.0.0/8", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")]
 fails = {}
+sessions = {}  # token -> (kedaluwarsa, ip); hilang saat server restart
+SESSION_TTL = 12 * 3600
 pool = ThreadPoolExecutor(max_workers=1)
 sct = None
 
@@ -123,7 +125,14 @@ async def auth(ws, req):
         await ws.close(code=4002); return False
     try:
         first = await ws.receive_json(timeout=15)
-        ok = hmac.compare_digest(str(first.get("code", "")).encode(), CODE.encode())
+        sid = str(first.get("session", ""))
+        if sid:  # pindah halaman tanpa password; sesi basi tidak dihitung salah password
+            exp, ip = sessions.get(sid, (0, None))
+            if exp < time.time() or ip != req.remote:
+                await ws.close(code=4003); return False
+            ok = True
+        else:
+            ok = hmac.compare_digest(str(first.get("code", "")).encode(), CODE.encode())
     except Exception:
         ok = False
     if not ok:
@@ -134,6 +143,11 @@ async def auth(ws, req):
         await ws.close(code=4001); return False
     fails.pop(req.remote, None)
     print(f"[+] Terhubung: {req.remote}")
+    if not sid:
+        sid = secrets.token_urlsafe(24)
+        sessions[sid] = (time.time() + SESSION_TTL, req.remote)
+    req["session"] = sid
+    await ws.send_json({"session": sid, "term": bool(CFG["terminal"] and os.name == "posix")})
 
     return True
 
@@ -168,9 +182,11 @@ async def dash(req):
         loop.add_reader(fd, read)
     try:
         async for msg in ws:
-            if msg.type == WSMsgType.TEXT and fd is not None:
+            if msg.type == WSMsgType.TEXT:
                 d = json.loads(msg.data)
-                if "in" in d: os.write(fd, d["in"].encode())
+                if d.get("logout"): sessions.pop(req["session"], None); await ws.close()
+                elif fd is None: continue
+                elif "in" in d: os.write(fd, d["in"].encode())
                 elif "size" in d:
                     import fcntl, termios, struct
                     fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", d["size"][0], d["size"][1], 0, 0))
@@ -228,6 +244,7 @@ async def ws_handler(req):
             try:
                 d = json.loads(msg.data)
                 if d["t"] == "ack": credit.release()
+                elif d["t"] == "logout": sessions.pop(req["session"], None)
                 elif d["t"] == "ping": await ws.send_json({"pong": d["id"]})
                 elif d["t"] == "cfg":
                     cfg.update(mon=int(d["mon"]), q=min(max(int(d["q"]), 20), 90),
